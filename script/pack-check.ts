@@ -245,9 +245,17 @@ const THRESHOLDS = {
   // runtime. Measured packed 58644 B, unpacked 231210 B. Budgets bumped 58500 ->
   // 59000 and 229600 -> 231400, leaving ~356 B / ~190 B headroom. Files stay at
   // 17.
-  maxFiles: 17,
-  maxSize: 59000,
-  maxUnpackedSize: 231400,
+  //
+  // Visual selection highlight: a new visual-render.ts maps selection spans onto
+  // Pi's wrapped rows and paints them in a single pass over escape sequences,
+  // while visual.ts gains the per-line span builder and index.ts wires the live
+  // highlight into render. README replaces the deferred note and comparison row.
+  // Measured packed 62246 B, unpacked 244239 B, files 18. Budgets bumped 59000
+  // -> 62600, 231400 -> 244900, and maxFiles 17 -> 18, leaving ~354 B / ~661 B
+  // headroom and no spare file slot.
+  maxFiles: 18,
+  maxSize: 62600,
+  maxUnpackedSize: 244900,
 } as const;
 
 function compareStrings(a: string, b: string): number {

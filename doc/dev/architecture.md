@@ -28,6 +28,7 @@ flowchart TD
     end
 
     subgraph render["render / presentation"]
+        visualrender["visual-render.ts — selection highlight mapping"]
         cursorshape["cursor-shape.ts — cursor-shape sequences + marker strip"]
         modelabel["mode-label.ts — footer mode-label fitting"]
         modecolors["mode-colors.ts — mode colorizers from settings + theme"]
@@ -49,6 +50,7 @@ flowchart TD
     index --> wbcache
     index --> inputkeys
     index --> visual
+    index --> visualrender
     index --> cursorshape
     index --> modelabel
     index --> modecolors
@@ -63,6 +65,7 @@ flowchart TD
     inputkeys --> motions
     visual --> motions
     visual --> types
+    visualrender --> visual
     modelabel --> motions
     modecolors --> settings
     modechange --> settings
@@ -86,7 +89,8 @@ changing behavior.
 | `text-objects.ts` | word / delimited / matching-pair range resolution | yes |
 | `word-boundary-cache.ts` | line-keyed cache of word-motion boundaries | stateful cache, no editor state |
 | `input-keys.ts` | escape/enter/backspace/printable/digit/count classification of a raw input chunk | yes |
-| `visual.ts` | anchor/cursor ordering, line-wise line range, grapheme-aware inclusive selection end, stale-anchor clamping | yes |
+| `visual.ts` | anchor/cursor ordering, line-wise line range, grapheme-aware inclusive selection end, stale-anchor clamping, per-line selection spans | yes |
+| `visual-render.ts` | maps selection spans onto Pi's wrapped rows and paints the highlight | render helper |
 | `cursor-shape.ts` | cursor-shape escape sequences, software-cursor marker stripping | render helpers |
 | `mode-label.ts` | grapheme-aware fitting of the footer mode label | yes |
 | `mode-colors.ts` | resolve/build per-mode colorizers from settings + theme | resolves config |

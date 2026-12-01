@@ -5,6 +5,7 @@ import {
   compareVisualPositions,
   getInclusiveEndColumn,
   getVisualLineRange,
+  getVisualLineSelections,
   isVisualMode,
   orderVisualEndpoints,
 } from "../visual.js";
@@ -117,5 +118,152 @@ describe("clampVisualPosition", () => {
       line: 0,
       col: 0,
     });
+  });
+});
+
+describe("getVisualLineSelections", () => {
+  it("keeps a character-wise selection on one line inclusive", () => {
+    assert.deepEqual(
+      getVisualLineSelections(
+        "visual",
+        ["hello"],
+        { line: 0, col: 1 },
+        { line: 0, col: 3 },
+      ),
+      [
+        {
+          line: 0,
+          startCol: 1,
+          endCol: 4,
+          includesNewline: false,
+        },
+      ],
+    );
+  });
+
+  it("orders a backward character-wise selection", () => {
+    assert.deepEqual(
+      getVisualLineSelections(
+        "visual",
+        ["hello"],
+        { line: 0, col: 4 },
+        { line: 0, col: 1 },
+      ),
+      [
+        {
+          line: 0,
+          startCol: 1,
+          endCol: 5,
+          includesNewline: false,
+        },
+      ],
+    );
+  });
+
+  it("splits a character-wise selection across lines", () => {
+    assert.deepEqual(
+      getVisualLineSelections(
+        "visual",
+        ["abc", "def", "ghi"],
+        { line: 0, col: 1 },
+        { line: 1, col: 1 },
+      ),
+      [
+        {
+          line: 0,
+          startCol: 1,
+          endCol: 3,
+          includesNewline: true,
+        },
+        {
+          line: 1,
+          startCol: 0,
+          endCol: 2,
+          includesNewline: false,
+        },
+      ],
+    );
+  });
+
+  it("marks the line break when the selection ends at EOL", () => {
+    assert.deepEqual(
+      getVisualLineSelections(
+        "visual",
+        ["abc", "def"],
+        { line: 0, col: 0 },
+        { line: 0, col: 3 },
+      ),
+      [
+        {
+          line: 0,
+          startCol: 0,
+          endCol: 3,
+          includesNewline: true,
+        },
+      ],
+    );
+  });
+
+  it("omits the line break on the last buffer line", () => {
+    assert.deepEqual(
+      getVisualLineSelections(
+        "visual",
+        ["abc", "def"],
+        { line: 1, col: 0 },
+        { line: 1, col: 9 },
+      ),
+      [
+        {
+          line: 1,
+          startCol: 0,
+          endCol: 3,
+          includesNewline: false,
+        },
+      ],
+    );
+  });
+
+  it("includes an emoji grapheme at the selection end", () => {
+    assert.deepEqual(
+      getVisualLineSelections(
+        "visual",
+        ["a\u{1F600}b"],
+        { line: 0, col: 1 },
+        { line: 0, col: 1 },
+      ),
+      [
+        {
+          line: 0,
+          startCol: 1,
+          endCol: 3,
+          includesNewline: false,
+        },
+      ],
+    );
+  });
+
+  it("selects whole lines and their breaks in line-wise mode", () => {
+    assert.deepEqual(
+      getVisualLineSelections(
+        "visual-line",
+        ["abc", "def", "ghi"],
+        { line: 0, col: 2 },
+        { line: 1, col: 0 },
+      ),
+      [
+        {
+          line: 0,
+          startCol: 0,
+          endCol: 3,
+          includesNewline: true,
+        },
+        {
+          line: 1,
+          startCol: 0,
+          endCol: 3,
+          includesNewline: true,
+        },
+      ],
+    );
   });
 });

@@ -103,11 +103,19 @@ import {
   clampVisualPosition,
   getInclusiveEndColumn,
   getVisualLineRange,
+  getVisualLineSelections,
   isVisualMode,
   orderVisualEndpoints,
   type VisualMode,
   type VisualPosition,
 } from "./visual.js";
+import {
+  applyVisualSelectionHighlight,
+  buildVisualSelectionStyle,
+  REVERSE_VIDEO_SELECTION,
+  type VisualLayoutLine,
+  type VisualSelectionStyle,
+} from "./visual-render.js";
 import {
   WordBoundaryCache,
   type WordMotionDirection,
@@ -258,6 +266,9 @@ type ModalEditorOptions = {
   // Reverse-video transform applied to the label. When the label defers to the
   // host color it is wrapped with this so it keeps its block styling.
   labelTransform?: ((s: string) => string) | null;
+  // ANSI pair painted over the selected cells. Defaults to reverse video so
+  // direct ModalEditor users still get a visible selection.
+  visualSelectionStyle?: VisualSelectionStyle | null;
 };
 
 export class ModalEditor extends CustomEditor {
@@ -310,6 +321,7 @@ export class ModalEditor extends CustomEditor {
   // Reverse-video transform used by the label, so its defer-to-host branch
   // matches the label's usual background-block styling.
   private labelTransform: ((s: string) => string) | null = null;
+  private readonly visualSelectionStyle: VisualSelectionStyle;
   private readonly cursorShapeRuntime: CursorShapeRuntime | null;
   private lastCursorShapeSequence: CursorShapeSequence | null = null;
   private lastLineCache = { l: "", w: 0, label: "", result: "" };
@@ -359,6 +371,8 @@ export class ModalEditor extends CustomEditor {
     this.borderSync = opts?.borderSync ?? null;
     this.labelSync = opts?.labelSync ?? null;
     this.labelTransform = opts?.labelTransform ?? null;
+    this.visualSelectionStyle =
+      opts?.visualSelectionStyle ?? REVERSE_VIDEO_SELECTION;
     this.installModeBorderColorizer();
   }
 
@@ -4132,6 +4146,7 @@ export class ModalEditor extends CustomEditor {
   render(width: number): string[] {
     const lines = super.render(width);
     this.syncCursorShapeForRender(lines);
+    this.paintVisualSelection(lines, width);
     if (lines.length === 0 || this.pendingExCommand === null) return lines;
 
     const rawLabel = fitModeLabel(this.getModeLabel(), width);
@@ -4153,6 +4168,53 @@ export class ModalEditor extends CustomEditor {
       lines[last] = label;
     }
     return lines;
+  }
+
+  /**
+   * Paint the live visual selection over the editor rows. The host owns the
+   * wrap layout and scroll offset, so reuse its row map instead of guessing
+   * which logical line each rendered row came from.
+   */
+  private paintVisualSelection(lines: string[], width: number): void {
+    const mode = this.mode;
+    if (!isVisualMode(mode)) return;
+
+    const host = this as unknown as {
+      buildVisualLineMap?: (width: number) => VisualLayoutLine[];
+      scrollOffset?: number;
+      renderedVisibleLineCount?: number;
+    };
+    if (typeof host.buildVisualLineMap !== "function") return;
+
+    const maxPadding = Math.max(0, Math.floor((width - 1) / 2));
+    const paddingX = Math.min(this.getPaddingX(), maxPadding);
+    const contentWidth = Math.max(1, width - paddingX * 2);
+    const layoutWidth = Math.max(1, contentWidth - (paddingX ? 0 : 1));
+    const layout = host.buildVisualLineMap(layoutWidth);
+    if (!layout) return;
+
+    const scrollOffset = host.scrollOffset ?? 0;
+    const remainingRows = Math.max(0, layout.length - scrollOffset);
+    const visibleLineCount = Math.min(
+      host.renderedVisibleLineCount ?? remainingRows,
+      remainingRows,
+    );
+    if (visibleLineCount === 0) return;
+
+    const logicalLines = this.getLines();
+    applyVisualSelectionHighlight(
+      lines,
+      logicalLines,
+      layout,
+      { scrollOffset, visibleLineCount, paddingX },
+      getVisualLineSelections(
+        mode,
+        logicalLines,
+        this.getVisualAnchor(),
+        this.getCursor(),
+      ),
+      this.visualSelectionStyle,
+    );
   }
 
   private getModeLabelColorizer(): ((s: string) => string) | null {
@@ -4220,6 +4282,7 @@ export default function (pi: ExtensionAPI) {
     const t = ctx.ui.theme;
     const modeColors = resolveModeColors(piVimSettings.modeColors);
     const reverseVideo = (s: string) => `\x1b[7m${s}\x1b[27m`;
+    const visualSelectionStyle = buildVisualSelectionStyle(t);
     const { borderSync, labelSync } = resolveSurfaceSyncMaps(piVimSettings);
     const labelColorizers = t
       ? buildModeColorizers(t, modeColors, reverseVideo)
@@ -4244,6 +4307,7 @@ export default function (pi: ExtensionAPI) {
         labelSync,
         offBorderColor,
         labelTransform: reverseVideo,
+        visualSelectionStyle,
       });
       editor.setClipboardMirrorPolicy(clipboardMirrorPolicy.policy);
       editor.setQuitFn(() => ctx.shutdown());
